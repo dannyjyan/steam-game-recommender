@@ -1,4 +1,4 @@
-"""Neo4j connections, graph import, and game search."""
+"""Neo4j connections, graph import, game search, and shared connections."""
 
 import argparse
 import json
@@ -156,6 +156,34 @@ def get_recommendation_data(tx, appid, genre=None, max_price=None, min_rating=No
         excluded_tags=EXCLUDED_TAGS,
     ).data()
     return dict(source), candidates
+
+
+def get_shared_connections(tx, source_appid, recommended_appids):
+    """Get real Neo4j edges to attributes shared by source and recommended games.
+
+    Attributes shared only among recommended games are deliberately excluded.
+    Publisher relationships are included in the graph, but publishers do not
+    contribute to the current recommendation score.
+    """
+    if not recommended_appids:
+        return []
+    return tx.run(
+        """
+        MATCH (source:Game {appid: $source_appid})
+        MATCH (recommended:Game)
+        WHERE recommended.appid IN $recommended_appids
+        MATCH (source)-[source_edge:HAS_TAG|HAS_GENRE|DEVELOPED_BY|PUBLISHED_BY]->(attribute)
+              <-[recommended_edge:HAS_TAG|HAS_GENRE|DEVELOPED_BY|PUBLISHED_BY]-(recommended)
+        WHERE type(source_edge) = type(recommended_edge)
+        RETURN DISTINCT
+               recommended.appid AS recommended_appid,
+               type(source_edge) AS relationship_type,
+               attribute.name AS attribute_name
+        ORDER BY recommended_appid, relationship_type, attribute_name
+        """,
+        source_appid=source_appid,
+        recommended_appids=recommended_appids,
+    ).data()
 
 
 def load_games(source: Path) -> list[dict]:
