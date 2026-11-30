@@ -252,6 +252,26 @@ else:
         if not recommendations:
             st.info("No similar games match these filters. Try fewer filters or choose another starting game.")
         else:
+            st.write(f"Top {min(10, len(recommendations))} matches")
+            for rank, game in enumerate(recommendations[:10], start=1):
+                with st.expander(f"{rank}. {game['name']} — {game['score']:.1f}/100"):
+                    price = "Unknown" if game["price"] is None else ("Free" if game["price"] == 0 else f"{game['price']:.2f}")
+                    rating = "Unknown" if game["rating"] is None else f"{game['rating']}%"
+                    st.write(f"Price: {price} · Positive reviews: {rating}")
+                    st.dataframe([
+                        {
+                            "Attribute": field.capitalize(),
+                            "Shared": ", ".join(part["shared"]) or "None",
+                            "Shared / combined distinct": f"{len(part['shared'])} / {part['union_count']}",
+                            "Points": round(part["points"], 2),
+                            "Maximum points": WEIGHTS[field],
+                        }
+                        for field, part in game["breakdown"].items()
+                    ], hide_index=True, width="stretch")
+                    st.caption("Each contribution is shared ÷ combined distinct attributes × maximum points. An empty attribute set contributes 0. Displayed values are rounded.")
+
+            st.divider()
+
             # Select any recommendation; initially compare with the top match.
             recommendations_by_id = {
                 game["appid"]: game for game in recommendations
@@ -282,21 +302,3 @@ else:
                 st.stop()
 
             show_comparison_graph(source, compared_game, shared_connections)
-
-            st.write(f"Top {len(recommendations)} matches")
-            for rank, game in enumerate(recommendations, start=1):
-                with st.expander(f"{rank}. {game['name']} — {game['score']:.1f}/100"):
-                    price = "Unknown" if game["price"] is None else ("Free" if game["price"] == 0 else f"{game['price']:.2f}")
-                    rating = "Unknown" if game["rating"] is None else f"{game['rating']}%"
-                    st.write(f"Price: {price} · Positive reviews: {rating}")
-                    st.dataframe([
-                        {
-                            "Attribute": field.capitalize(),
-                            "Shared": ", ".join(part["shared"]) or "None",
-                            "Shared / combined distinct": f"{len(part['shared'])} / {part['union_count']}",
-                            "Points": round(part["points"], 2),
-                            "Maximum points": WEIGHTS[field],
-                        }
-                        for field, part in game["breakdown"].items()
-                    ], hide_index=True, width="stretch")
-                    st.caption("Each contribution is shared ÷ combined distinct attributes × maximum points. An empty attribute set contributes 0. Displayed values are rounded.")
