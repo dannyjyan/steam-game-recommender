@@ -1,5 +1,6 @@
 """Search Steam games, recommend alternatives, and compare shared graph links."""
 
+import datetime
 import logging
 import os
 
@@ -186,11 +187,24 @@ try:
                 value=None, step=5, placeholder="Any rating",
                 help="Setting a minimum excludes games with an unknown rating, including when the minimum is 0%.",
             )
+        date_column, reviews_column = st.columns(2)
+        with date_column:
+            min_date = st.selectbox(
+                "Released after", [None, *reversed(range(1980, datetime.date.today().year + 1))],
+                help="Only show games released after this year. Unknown release dates are excluded.",
+            )
+            min_date = datetime.date(min_date, 1, 1) if min_date is not None else None
+        with reviews_column:
+            min_reviews = st.number_input(
+                "Minimum review count", min_value=0, value=None, step=5000,
+                placeholder="Any number of reviews",
+                help="Only show games with at least this many reviews.",
+            )
         st.form_submit_button("Search", type="primary")
 
     with driver.session(database=os.environ["NEO4J_DATABASE"]) as session:
         games = session.execute_read(
-            search_games, name=name, genre=genre, max_price=max_price, min_rating=min_rating,
+            search_games, name=name, genre=genre, max_price=max_price, min_rating=min_rating, min_date=min_date, min_reviews=min_reviews,
         )
 except (DriverError, Neo4jError, OSError, ValueError):
     logging.getLogger(__name__).exception("Could not search the game catalog")
@@ -237,6 +251,7 @@ else:
                     source, candidates = session.execute_read(
                         get_recommendation_data, selected, genre=genre,
                         max_price=max_price, min_rating=min_rating,
+                        min_date=min_date, min_reviews=min_reviews
                     )
                 recommendations = recommend_games(source, candidates)
 
@@ -257,7 +272,9 @@ else:
                 with st.expander(f"{rank}. {game['name']} — {game['score']:.1f}/100"):
                     price = "Unknown" if game["price"] is None else ("Free" if game["price"] == 0 else f"{game['price']:.2f}")
                     rating = "Unknown" if game["rating"] is None else f"{game['rating']}%"
-                    st.write(f"Price: {price} · Positive reviews: {rating}")
+                    reviews = "Unknown" if game["reviews"] is None else f"{game['reviews']}"
+                    release_date = game["release_date"].strftime("%Y-%m-%d") if game["release_date"] else "Unknown"
+                    st.write(f"Price: {price} · Positive reviews: {rating} · Review Count: {reviews} · Released: {release_date}")
                     st.dataframe([
                         {
                             "Attribute": field.capitalize(),

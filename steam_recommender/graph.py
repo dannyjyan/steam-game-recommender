@@ -1,6 +1,7 @@
 """Neo4j connections, graph import, game search, and shared connections."""
 
 import argparse
+import datetime
 import json
 import math
 import os
@@ -72,7 +73,7 @@ def list_genres(tx):
     )]
 
 
-def search_games(tx, name="", genre=None, max_price=None, min_rating=None, limit=51):
+def search_games(tx, name="", genre=None, max_price=None, min_rating=None, limit=51, min_date=None, min_reviews=None):
     """Combine optional filters; missing ratings only pass when no minimum is set."""
     if max_price is not None and (not math.isfinite(max_price) or max_price < 0):
         raise ValueError("Maximum price must be finite and nonnegative")
@@ -80,6 +81,10 @@ def search_games(tx, name="", genre=None, max_price=None, min_rating=None, limit
         raise ValueError("Minimum rating must be between 0 and 100")
     if type(limit) is not int or limit < 1:
         raise ValueError("Result limit must be a positive integer")
+    if min_date is not None and not isinstance(min_date, datetime.date):
+        raise ValueError("Minimum date must be a date object")
+    if min_reviews is not None and (not isinstance(min_reviews, int) or min_reviews < 0):
+        raise ValueError("Minimum reviews must be a nonnegative integer")
     result = tx.run(
         """
         MATCH (game:Game)
@@ -92,6 +97,8 @@ def search_games(tx, name="", genre=None, max_price=None, min_rating=None, limit
           })
           AND ($max_price IS NULL OR game.price <= $max_price)
           AND ($min_rating IS NULL OR game.pct_pos_total >= $min_rating)
+          AND ($min_date IS NULL OR game.release_date >= date($min_date))
+          AND ($min_reviews IS NULL OR game.num_reviews_total >= $min_reviews)
         WITH game
         ORDER BY coalesce(game.num_reviews_total, -1) DESC,
                  toLower(game.name), game.appid
@@ -105,17 +112,23 @@ def search_games(tx, name="", genre=None, max_price=None, min_rating=None, limit
         ORDER BY coalesce(reviews, -1) DESC, toLower(name), appid
         """,
         name=name.strip(), genre=genre, max_price=max_price,
-        min_rating=min_rating, limit=limit, excluded_tags=EXCLUDED_TAGS,
+        min_rating=min_rating, limit=limit, 
+        min_date=min_date, min_reviews=min_reviews, 
+        excluded_tags=EXCLUDED_TAGS,
     )
     return result.data()
 
 
-def get_recommendation_data(tx, appid, genre=None, max_price=None, min_rating=None):
+def get_recommendation_data(tx, appid, genre=None, max_price=None, min_rating=None, min_date=None, min_reviews=None):
     """Fetch the selected game and every eligible game sharing a scored attribute."""
     if max_price is not None and (not math.isfinite(max_price) or max_price < 0):
         raise ValueError("Maximum price must be finite and nonnegative")
     if min_rating is not None and not 0 <= min_rating <= 100:
         raise ValueError("Minimum rating must be between 0 and 100")
+    if min_date is not None and not isinstance(min_date, datetime.date):
+        raise ValueError("Minimum date must be a date object")
+    if min_reviews is not None and (not isinstance(min_reviews, int) or min_reviews < 0):
+        raise ValueError("Minimum reviews must be a nonnegative integer")
     source = tx.run(
         """
         MATCH (game:Game {appid: $appid})
@@ -145,15 +158,18 @@ def get_recommendation_data(tx, appid, genre=None, max_price=None, min_rating=No
           })
           AND ($max_price IS NULL OR game.price <= $max_price)
           AND ($min_rating IS NULL OR game.pct_pos_total >= $min_rating)
+          AND ($min_date IS NULL OR game.release_date >= date($min_date))
+          AND ($min_reviews IS NULL OR game.num_reviews_total >= $min_reviews)
         WITH DISTINCT game
         RETURN game.appid AS appid, game.name AS name, game.price AS price,
                game.pct_pos_total AS rating, game.num_reviews_total AS reviews,
+               game.release_date AS release_date,
                [(game)-[:HAS_TAG]->(tag:Tag) | tag.name] AS tags,
                [(game)-[:HAS_GENRE]->(genre:Genre) | genre.name] AS genres,
                [(game)-[:DEVELOPED_BY]->(developer:Developer) | developer.name] AS developers
         """,
         appid=appid, genre=genre, max_price=max_price, min_rating=min_rating,
-        excluded_tags=EXCLUDED_TAGS,
+        min_date=min_date, min_reviews=min_reviews, excluded_tags=EXCLUDED_TAGS,
     ).data()
     return dict(source), candidates
 
