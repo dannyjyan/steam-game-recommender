@@ -38,7 +38,7 @@ def parse_attributes(value: str, column: str, appid: int):
         raise ValueError(f"Game {appid}: invalid {column}: {exc}") from exc
 
 
-def prepare_games(source: Path, limit: int = 10_000) -> pd.DataFrame:
+def prepare_games(source: Path, limit: int = None) -> pd.DataFrame: ## previous int = 10_000
     """Validate the source and select a deterministic, uniform game sample."""
     if limit < 1:
         raise ValueError("limit must be at least 1")
@@ -76,7 +76,7 @@ def prepare_games(source: Path, limit: int = 10_000) -> pd.DataFrame:
         games[column] = games[column].mask(games[column].eq(-1)).astype("Int64")
 
     games = games.sort_values("appid")
-    if len(games) > limit:
+    if limit is not None and len(games) > limit:
         games = games.sample(n=limit, random_state=583)
     return games.sort_values("appid").reset_index(drop=True)
 
@@ -84,7 +84,7 @@ def prepare_games(source: Path, limit: int = 10_000) -> pd.DataFrame:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="Path to games_march2025_cleaned.csv")
-    parser.add_argument("--limit", type=int, default=10_000)
+    parser.add_argument("--limit", type=int, default=None) ## previous default = 10_000
     parser.add_argument("--output", type=Path, default=Path("data/processed/games.jsonl"))
     args = parser.parse_args()
     if args.source.resolve() == args.output.resolve():
