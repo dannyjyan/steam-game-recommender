@@ -40,7 +40,7 @@ def parse_attributes(value: str, column: str, appid: int):
 
 def prepare_games(source: Path, limit: int = None) -> pd.DataFrame: ## previous int = 10_000
     """Validate the source and select a deterministic, uniform game sample."""
-    if limit < 1:
+    if limit is not None and limit < 1:
         raise ValueError("limit must be at least 1")
     games = pd.read_csv(source, usecols=COLUMNS, keep_default_na=False)
     for column in ["appid", "positive", "negative", "pct_pos_total", "num_reviews_total"]:
