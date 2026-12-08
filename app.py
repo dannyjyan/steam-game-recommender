@@ -244,7 +244,21 @@ else:
     )
     st.caption("Recommendations use your submitted genre, price, and rating filters. The name search only finds the starting game.")
 
-    if selected is not None:
+    with st.form("attribute_scores"):
+        st.write("Adjust the weights for each attribute:")
+        weights = WEIGHTS.copy()
+        col1, col2, col3 = st.columns(3)
+        with col1:
+            weights["tags"] = st.slider("Tags", 0, 100, WEIGHTS["tags"])
+        with col2:
+            weights["genres"] = st.slider("Genres", 0, 100, WEIGHTS["genres"])
+        with col3:
+            weights["developers"] = st.slider("Developers", 0, 100, WEIGHTS["developers"])
+        st.form_submit_button("Update Weights")
+    if sum(weights.values()) == 0:
+        st.info("All weights are set to 0. No recommendations can be generated.")
+
+    if selected is not None and any(weight > 0 for weight in (weights["tags"], weights["genres"], weights["developers"])):
         try:
             with st.spinner("Finding similar games…"):
                 with driver.session(database=os.environ["NEO4J_DATABASE"]) as session:
@@ -253,15 +267,15 @@ else:
                         max_price=max_price, min_rating=min_rating,
                         min_date=min_date, min_reviews=min_reviews
                     )
-                recommendations = recommend_games(source, candidates)
+                recommendations = recommend_games(source, candidates, weights=weights)
 
         except (DriverError, Neo4jError, OSError, ValueError):
             logging.getLogger(__name__).exception("Could not load similar games")
             st.error("Could not load recommendations. Check your database connection and search again.")
             st.stop()
-
-        st.caption("Similarity: tags up to 60 points, genres up to 30, developers up to 10. Scores measure overlap, not the probability you will enjoy a game.")
-        if any(not source[field] for field in WEIGHTS):
+        total_weight = sum(weights.values())
+        st.caption(f"Similarity: tags up to {weights['tags']*100/total_weight:.1f} points, genres up to {weights['genres']*100/total_weight:.1f}, developers up to {weights['developers']*100/total_weight:.1f}. Scores measure overlap, not the probability you will enjoy a game.")
+        if any(not source[field] for field in weights):
             st.info("This game has incomplete attribute data. Missing attributes contribute no similarity points, so scores may be lower.")
 
         if not recommendations:
@@ -281,7 +295,7 @@ else:
                             "Shared": ", ".join(part["shared"]) or "None",
                             "Shared / combined distinct": f"{len(part['shared'])} / {part['union_count']}",
                             "Points": round(part["points"], 2),
-                            "Maximum points": WEIGHTS[field],
+                            "Maximum points": round(weights[field]*100/total_weight, 2),
                         }
                         for field, part in game["breakdown"].items()
                     ], hide_index=True, width="stretch")
