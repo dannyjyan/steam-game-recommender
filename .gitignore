@@ -7,6 +7,7 @@ __pycache__/
 !.env.example
 .streamlit/secrets.toml
 .DS_Store
+583 Project Proposal.pdf
 
 # Keep datasets local; commit only the directory placeholders.
 data/raw/*

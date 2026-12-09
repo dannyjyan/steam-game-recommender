@@ -153,6 +153,18 @@ def show_comparison_graph(source, compared, connections):
         physics=False,   # Keeps games on opposite sides, attributes in middle.
         hierarchical=False,
     )
+    st.markdown(
+        """
+        <style>
+        iframe[title="streamlit_agraph.agraph"] {
+            background-color: #f0f2f6;
+            border: 1px solid #d9dde5;
+            border-radius: 8px;
+        }
+        </style>
+        """,
+        unsafe_allow_html=True,
+    )
     agraph(nodes=nodes, edges=edges, config=config)
     st.caption(
         f"Showing {shared_count} shared attribute nodes and {len(edges)} actual "
